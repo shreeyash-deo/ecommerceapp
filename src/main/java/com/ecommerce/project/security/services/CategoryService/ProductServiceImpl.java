@@ -124,20 +124,22 @@ public class ProductServiceImpl implements ProductService {
 
     @Override
     public ProductDto updateProduct(Long productId, ProductDto productDto) {
-        Product product1=productRepository.findById(productId)
-                .orElseThrow(()-> new ResourceNotFoundException("product","productId",productId));
-        Product product=modelMapper.map(productDto,Product.class);
-        product1.setProductName(product.getProductName());
-        product1.setCategory(product.getCategory());
-        product1.setPrice(product.getPrice());
-        product1.setDiscount(product.getDiscount());
-        product1.setQuantity(product.getQuantity());
-        product1.setSpecialPrice(product.getSpecialPrice());
-        product1.setDescription(product.getDescription());
-        product1.setImage(product.getImage());
-       Product savedpro=productRepository.save(product1);
-        ProductDto savedproductDto=modelMapper.map(savedpro,ProductDto.class);
-        return savedproductDto;
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() ->
+                        new ResourceNotFoundException("Product", "productId", productId));
+        product.setProductName(productDto.getProductName());
+        product.setDescription(productDto.getDescription());
+        product.setPrice(productDto.getPrice());
+        product.setDiscount(productDto.getDiscount());
+        product.setQuantity(productDto.getQuantity());
+        double specialPrice = productDto.getPrice()
+                - (productDto.getPrice() * productDto.getDiscount() / 100);
+        product.setSpecialPrice(specialPrice);
+        if (productDto.getImage() != null && !productDto.getImage().isBlank()) {
+            product.setImage(productDto.getImage());
+        }
+        Product savedProduct = productRepository.save(product);
+        return modelMapper.map(savedProduct, ProductDto.class);
     }
     @Override
     public ProductDto deleteProduct(Long productId) {

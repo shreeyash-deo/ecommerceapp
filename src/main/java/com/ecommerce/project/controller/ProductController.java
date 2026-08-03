@@ -58,7 +58,7 @@ public class ProductController {
     @PutMapping("/admin/products/{productId}")
     public ResponseEntity<ProductDto> updateProduct(@Valid @RequestBody ProductDto productDto,@PathVariable Long productId){
         ProductDto savedproductDto1=productService.updateProduct(productId,productDto);
-        return new ResponseEntity<>(productDto,HttpStatus.OK);
+        return new ResponseEntity<>(savedproductDto1,HttpStatus.OK);
     }
     @DeleteMapping("/admin/products/{productId}")
     public ResponseEntity<ProductDto> deleteProduct(@PathVariable Long productId){

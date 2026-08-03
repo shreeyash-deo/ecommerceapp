@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
@@ -64,6 +65,40 @@ public class CartServiceImpl implements CartService {
         cartDto.setProductDtos(productDtoStream.toList());
         return cartDto;
     }
+
+    @Override
+    public List<CartDto> getAllCarts() {
+        List<Cart> carts=cartRepository.findAll();
+        if(carts.isEmpty()){
+            throw new APIException("No cart exists");
+        }
+        List<CartDto> cartDtos=carts.stream().
+                map(cart -> {
+                    CartDto cartdto = modelMapper.map(cart, CartDto.class);
+                    List<ProductDto> productDtos=cart.getCartItems().stream()
+                            .map(p-> modelMapper.map(p.getProduct(),ProductDto.class))
+                            .collect(Collectors.toList()) ;
+                    cartdto.setProductDtos(productDtos);
+                    return cartdto;
+                }).toList();
+        return cartDtos;
+    }
+
+    @Override
+    public CartDto getCart(String emailId, Long cartID) {
+        Cart cart=cartRepository.findCartByEmailAndCartId(emailId,cartID);
+        if(cart==null){
+            throw new ResourceNotFoundException("Cart","CartId",cartID);
+        }
+        CartDto cartDto=modelMapper.map(cart,CartDto.class);
+        cart.getCartItems().forEach(cartItem -> cartItem.getProduct().setQuantity(cartItem.getQuantity()));
+        List<ProductDto> productDtos=cart.getCartItems().stream()
+                .map(pro-> modelMapper.map(pro.getProduct(),ProductDto.class))
+                .toList();
+        cartDto.setProductDtos(productDtos);
+        return cartDto;
+    }
+
     private  Cart createCart(){
         Cart userCart = cartRepository.findCartByEmail(authUtil.loggedInEmail());
         if(userCart!=null){
