@@ -11,6 +11,7 @@ import com.ecommerce.project.repositories.CartItemRepository;
 import com.ecommerce.project.repositories.CartRepository;
 import com.ecommerce.project.repositories.ProductRepository;
 import com.ecommerce.project.util.AuthUtil;
+import jakarta.transaction.Transactional;
 import org.modelmapper.ModelMapper;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -97,6 +98,79 @@ public class CartServiceImpl implements CartService {
                 .toList();
         cartDto.setProductDtos(productDtos);
         return cartDto;
+    }
+    @Transactional
+    @Override
+    public CartDto updateProductQuantityInCart(Long productId, Integer quantity) {
+        String emailId=authUtil.loggedInEmail();
+        Cart usercart=cartRepository.findCartByEmail(emailId);
+        Long cartid=usercart.getCartId();
+        Cart cart=cartRepository.findById(cartid).orElseThrow(()->new ResourceNotFoundException("cart","cartid",cartid));
+        Product product=productRepository.findById(productId).orElseThrow(()->new ResourceNotFoundException("Product","productId",productId));
+        if(product.getQuantity()==0){
+            throw new APIException(product.getProductName() +"is not available");
+        }
+        if(product.getQuantity()<quantity){
+            throw new APIException("pls make an order of the"+product.getProductName()+"less then or equal to the quantity "+product.getQuantity());
+        }
+        CartItem cartItem=cartItemRepository.findCartItemByProductIdAndCartId(cartid,productId);
+        if(cartItem==null){
+            throw new APIException("Product"+product.getProductName()+"not available in the cart");
+        }
+        int newquant=cartItem.getQuantity()+quantity;
+        if(newquant<0){
+            throw new APIException("THE resulting quant canot be negative");
+        }
+        if(newquant==0){
+            deleteProductFromCart(cartid,productId);
+        }
+        else {
+            cartItem.setProductPrice(product.getSpecialPrice());
+            cartItem.setQuantity(cartItem.getQuantity() + quantity);
+            cartItem.setDiscount(product.getDiscount());
+            cart.setTotalPrice(cart.getTotalPrice() + (cartItem.getProductPrice() * quantity));
+            cartRepository.save(cart);
+        }
+        CartItem updatedCartItem=cartItemRepository.save(cartItem);
+        if(updatedCartItem.getQuantity()==0){
+            cartItemRepository.deleteById(updatedCartItem.getCartItemId());
+        }
+        CartDto cartDto=modelMapper.map(cart,CartDto.class);
+        List<CartItem> cartItems=cart.getCartItems();
+        Stream<ProductDto> productDtoSystem=cartItems.stream().map(item->{ProductDto prd=modelMapper.map(item.getProduct(),ProductDto.class);
+        prd.setQuantity(item.getQuantity());
+        return prd;});
+         cartDto.setProductDtos(productDtoSystem.toList());
+        return cartDto;
+    }
+    @Transactional
+    @Override
+    public String deleteProductFromCart(Long cartId, Long productId) {
+        Cart cart=cartRepository.findById(cartId).orElseThrow(()->new ResourceNotFoundException("Cart","cartId",cartId));
+        CartItem cartItem=cartItemRepository.findCartItemByProductIdAndCartId(cartId,productId);
+        if(cartItem==null){
+            throw new ResourceNotFoundException("Product","productid",productId);
+        }
+        cart.setTotalPrice(cart.getTotalPrice()-(cartItem.getProductPrice()*cartItem.getQuantity()));
+        cartRepository.save(cart);
+        cartItemRepository.deleteCartItemByProductIdAndCartId(cartId,productId);
+
+        return "Product"+cartItem.getProduct().getProductName()+"removed from the cart";
+    }
+
+    @Override
+    public void updateProductInCarts(Long cartId, Long productId) {
+        Cart cart=cartRepository.findById(cartId).orElseThrow(()->new ResourceNotFoundException("cart","cartid",cartId));
+        Product product=productRepository.findById(productId).orElseThrow(()->new ResourceNotFoundException("Product","productId",productId));
+        CartItem cartItem=cartItemRepository.findCartItemByProductIdAndCartId(cartId,productId);
+        if(cartItem==null){
+            throw new APIException("Product "+ product.getProductName()+" not available in the cart!!!");
+        }
+        double cartprice=cart.getTotalPrice()-(cartItem.getProductPrice()*cartItem.getQuantity());
+        cartItem.setProductPrice(product.getSpecialPrice());
+        cart.setTotalPrice(cartprice+(cartItem.getProductPrice()*cartItem.getQuantity()));
+        cartItem=cartItemRepository.save(cartItem);
+
     }
 
     private  Cart createCart(){

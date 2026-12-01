@@ -2,10 +2,14 @@ package com.ecommerce.project.security.services.CategoryService;
 
 import com.ecommerce.project.exceptions.APIException;
 import com.ecommerce.project.exceptions.ResourceNotFoundException;
+import com.ecommerce.project.model.Cart;
 import com.ecommerce.project.model.Category;
 import com.ecommerce.project.model.Product;
+import com.ecommerce.project.payload.CartDto;
 import com.ecommerce.project.payload.ProductDto;
 import com.ecommerce.project.payload.ProductResponse;
+import com.ecommerce.project.repositories.CartItemRepository;
+import com.ecommerce.project.repositories.CartRepository;
 import com.ecommerce.project.repositories.CategoryRepository;
 import com.ecommerce.project.repositories.ProductRepository;
 import org.modelmapper.ModelMapper;
@@ -27,6 +31,12 @@ public class ProductServiceImpl implements ProductService {
     ProductRepository productRepository;
     @Autowired
     CategoryRepository categoryRepository;
+    @Autowired
+    CartRepository cartRepository;
+    @Autowired
+    CartService cartService;
+    @Autowired
+    CartItemRepository cartItemRepository;
     @Autowired
     ModelMapper modelMapper;
     @Autowired
@@ -139,6 +149,15 @@ public class ProductServiceImpl implements ProductService {
             product.setImage(productDto.getImage());
         }
         Product savedProduct = productRepository.save(product);
+         List<Cart> carts=cartRepository.findCartsByProductId(productId);
+         List<CartDto> cartDtos=carts.stream().map(cart ->{
+                 CartDto cartdto=modelMapper.map(cart,CartDto.class);
+                 List<ProductDto> productDtos=cart.getCartItems().stream()
+                         .map(p-> modelMapper.map(p.getProduct(),ProductDto.class)).toList();
+                 cartdto.setProductDtos(productDtos);
+                 return cartdto;
+         }).toList();
+         cartDtos.forEach(cartDto ->cartService.updateProductInCarts(cartDto.getCartId(),productId));
         return modelMapper.map(savedProduct, ProductDto.class);
     }
     @Override
@@ -147,6 +166,9 @@ public class ProductServiceImpl implements ProductService {
                 .orElseThrow(()-> new ResourceNotFoundException("product","productId",productId));
         ProductDto productDto=modelMapper.map(product,ProductDto.class);
         productRepository.delete(product);
+        List<Cart> carts=cartRepository.findCartsByProductId(productId);
+        carts.forEach(cart -> cartService.deleteProductFromCart(cart.getCartId(),productId));
+
         return productDto;
     }
 
